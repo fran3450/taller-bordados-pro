@@ -1,0 +1,1447 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Taller de Bordados Pro - Gestión Integral</title>
+    <meta name="claude:search" content="Aplicación de gestión para un taller de bordados: registra pedidos y fechas de entrega, abonos y cobros, compras de insumos, ganancia neta y un cotizador por puntadas. Panel con gráfico financiero, WhatsApp al cliente y exportación a CSV. Similar a un sistema de punto de venta o control de taller.">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <!-- Chart.js para gráficos financieros -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- Phosphor Icons para iconografía limpia y moderna -->
+    <script src="https://cdn.jsdelivr.net/npm/lucide@0.383.0/dist/umd/lucide.min.js"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        indigoTextil: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            800: '#1e1b4b',
+                            900: '#131136',
+                            950: '#0b0a24',
+                        },
+                        terracota: {
+                            50: '#fff5f2',
+                            100: '#ffe6de',
+                            500: '#e05a47',
+                            600: '#c84634',
+                            700: '#a63626',
+                        },
+                        crema: {
+                            50: '#fdfcfb',
+                            100: '#f8f5f0',
+                            200: '#efe9df',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root { color-scheme: light; box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+        html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+        body {
+            background-color: #f8f5f0;
+            color: #1e293b;
+        }
+        svg.lucide { width: 1em; height: 1em; flex-shrink: 0; }
+        #main-nav::-webkit-scrollbar { display: none; }
+        /* Scrollbar personalizado sutil */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Estilos de impresión */
+        @media print {
+            .no-print { display: none !important; }
+            body { background-color: white !important; }
+            .print-full { width: 100% !important; margin: 0 !important; padding: 0 !important; }
+        }
+    </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col md:flex-row">
+
+    <!-- Contenedor de Notificaciones Toast -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Modal Confirmación / Limpiar Datos / Registrar Pago -->
+    <div id="custom-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-100 transform transition-all">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="modal-title" class="text-lg font-display font-bold text-indigoTextil-900">Título Modal</h3>
+                <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                    <i class="ph ph-x text-xl"></i>
+                </button>
+            </div>
+            <div id="modal-body" class="text-sm text-slate-600 mb-6"></div>
+            <div id="modal-actions" class="flex justify-end gap-3"></div>
+        </div>
+    </div>
+
+    <!-- Barra Lateral de Navegación (Desktop) / Superior (Móvil) -->
+    <aside class="no-print bg-indigoTextil-900 text-white w-full md:w-72 flex-shrink-0 flex flex-col justify-between shadow-xl z-30 sticky top-0 md:h-screen md:overflow-y-auto" style="padding-top: env(safe-area-inset-top, 0px)">
+        <div>
+            <!-- Logo y Marca -->
+            <div class="p-6 flex items-center justify-between border-b border-indigo-800/60">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-terracota-500 to-terracota-600 flex items-center justify-center shadow-lg shadow-terracota-500/30">
+                        <i class="ph-fill ph-needle text-2xl text-white"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-display font-bold text-lg tracking-tight leading-tight">Bordados Pro</h1>
+                        <p class="text-xs text-indigo-300">Gestión de Taller</p>
+                    </div>
+                </div>
+                <!-- Botón Menú Móvil -->
+                <button id="mobile-menu-btn" onclick="toggleMobileMenu()" class="md:hidden p-2 rounded-lg bg-indigo-800/50 text-indigo-200 hover:text-white">
+                    <i class="ph ph-list text-2xl"></i>
+                </button>
+            </div>
+
+            <!-- Selector de Moneda -->
+            <div id="currency-box" class="px-6 pt-4 pb-2 hidden md:block">
+                <label class="text-[11px] uppercase tracking-wider text-indigo-300 font-semibold block mb-1.5">Moneda del Taller</label>
+                <div class="relative">
+                    <select id="currency-selector" onchange="changeCurrency(this.value)" class="w-full bg-indigoTextil-800 text-white text-sm rounded-xl px-3 py-2 border border-indigo-700/70 focus:outline-none focus:border-terracota-500 cursor-pointer">
+                        <option value="RD$">RD$ (Peso Dominicano)</option>
+                        <option value="$">$ (Dólar / Peso)</option>
+                        <option value="MXN$">MXN$ (Peso Mexicano)</option>
+                        <option value="COP$">COP$ (Peso Colombiano)</option>
+                        <option value="€">€ (Euro)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Navegación Principal -->
+            <nav id="main-nav" class="flex flex-row md:flex-col gap-1.5 p-3 md:p-4 overflow-x-auto">
+                <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn active flex items-center gap-3 whitespace-nowrap shrink-0 px-4 py-3 rounded-xl text-sm font-medium transition-all bg-terracota-500 text-white shadow-md">
+                    <i class="ph ph-squares-four text-xl"></i>
+                    <span>Panel Principal</span>
+                </button>
+                <button onclick="switchTab('pedidos')" data-tab="pedidos" class="nav-btn whitespace-nowrap shrink-0 flex items-center justify-between px-4 py-3 rounded-xl text-sm font-medium text-indigo-200 hover:bg-indigo-800/60 hover:text-white transition-all">
+                    <div class="flex items-center gap-3">
+                        <i class="ph ph-t-shirt text-xl"></i>
+                        <span>Pedidos y Entregas</span>
+                    </div>
+                    <span id="nav-badge-pedidos" class="bg-terracota-500/90 text-white text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+                </button>
+                <button onclick="switchTab('pagos')" data-tab="pagos" class="nav-btn whitespace-nowrap shrink-0 flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-indigo-200 hover:bg-indigo-800/60 hover:text-white transition-all">
+                    <i class="ph ph-hand-coins text-xl"></i>
+                    <span>Pagos y Cobros</span>
+                </button>
+                <button onclick="switchTab('inversiones')" data-tab="inversiones" class="nav-btn whitespace-nowrap shrink-0 flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-indigo-200 hover:bg-indigo-800/60 hover:text-white transition-all">
+                    <i class="ph ph-spool text-xl"></i>
+                    <span>Inversiones e Insumos</span>
+                </button>
+                <button onclick="switchTab('cotizador')" data-tab="cotizador" class="nav-btn whitespace-nowrap shrink-0 flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-indigo-200 hover:bg-indigo-800/60 hover:text-white transition-all">
+                    <i class="ph ph-calculator text-xl"></i>
+                    <span>Cotizador Rápido</span>
+                </button>
+            </nav>
+        </div>
+
+        <!-- Pie de Barra Lateral: Exportar y Reiniciar Datos -->
+        <div id="sidebar-footer" class="hidden md:block p-4 border-t border-indigo-800/60 space-y-2">
+            <button onclick="exportToCSV()" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-800/70 hover:bg-indigo-700 text-indigo-100 text-xs font-medium transition-all">
+                <i class="ph ph-file-csv text-base"></i>
+                <span>Exportar Reporte CSV</span>
+            </button>
+            <button onclick="confirmClearData()" class="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-indigo-300 hover:text-rose-300 hover:bg-rose-950/30 text-xs transition-all">
+                <i class="ph ph-trash text-base"></i>
+                <span>Limpiar datos de ejemplo</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- Área de Contenido Principal -->
+    <main class="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 print-full">
+        
+        <!-- Encabezado Contextual Superior -->
+        <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 pb-4 border-b border-slate-200/80">
+            <div>
+                <h2 id="page-title" class="text-2xl sm:text-3xl font-display font-bold text-indigoTextil-900">Panel Principal</h2>
+                <p id="page-subtitle" class="text-sm text-slate-500 mt-1">Resumen financiero, entregas próximas y estado general de tu taller.</p>
+            </div>
+            <div class="no-print flex flex-wrap items-center gap-2.5">
+                <button onclick="switchTab('pedidos'); document.getElementById('pedido-cliente').focus();" class="px-4 py-2 rounded-xl bg-terracota-500 hover:bg-terracota-600 text-white text-sm font-semibold flex items-center gap-2 shadow-md shadow-terracota-500/20 transition-all">
+                    <i class="ph-bold ph-plus text-base"></i>
+                    <span>Nuevo Pedido</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- ========================================== -->
+        <!-- SECCIÓN 1: PANEL PRINCIPAL (DASHBOARD)     -->
+        <!-- ========================================== -->
+        <section id="tab-dashboard" class="tab-content space-y-6">
+            
+            <!-- Tarjetas KPI Principales -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+                <!-- Ingresos Totales -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Ingresos Cobrados</span>
+                        <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                            <i class="ph-fill ph-wallet text-xl"></i>
+                        </div>
+                    </div>
+                    <div id="kpi-ingresos" class="text-2xl font-display font-bold text-slate-800">RD$ 0.00</div>
+                    <p id="kpi-por-cobrar" class="text-xs text-amber-600 font-medium mt-2 flex items-center gap-1">
+                        <i class="ph ph-clock"></i> <span>RD$ 0.00 pendientes por cobrar</span>
+                    </p>
+                </div>
+
+                <!-- Inversiones / Gastos -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Inversiones y Gastos</span>
+                        <div class="w-10 h-10 rounded-xl bg-terracota-50 text-terracota-600 flex items-center justify-center">
+                            <i class="ph-fill ph-shopping-bag text-xl"></i>
+                        </div>
+                    </div>
+                    <div id="kpi-inversiones" class="text-2xl font-display font-bold text-slate-800">RD$ 0.00</div>
+                    <p id="kpi-inversiones-count" class="text-xs text-slate-500 mt-2">0 compras de insumos registradas</p>
+                </div>
+
+                <!-- Ganancia Neta -->
+                <div class="bg-white rounded-2xl p-5 border border-emerald-100 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden">
+                    <div class="absolute right-0 top-0 w-24 h-24 bg-emerald-500/5 rounded-bl-full pointer-events-none"></div>
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Ganancia Neta Real</span>
+                        <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                            <i class="ph-fill ph-trend-up text-xl"></i>
+                        </div>
+                    </div>
+                    <div id="kpi-ganancia" class="text-2xl font-display font-bold text-emerald-600">RD$ 0.00</div>
+                    <p id="kpi-margen" class="text-xs text-emerald-700 font-medium mt-2">Margen operativo: 0%</p>
+                </div>
+
+                <!-- Pedidos Activos -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Pedidos en Taller</span>
+                        <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigoTextil-800 flex items-center justify-center">
+                            <i class="ph-fill ph-needle text-xl"></i>
+                        </div>
+                    </div>
+                    <div id="kpi-pedidos-activos" class="text-2xl font-display font-bold text-indigoTextil-900">0</div>
+                    <p id="kpi-piezas-totales" class="text-xs text-slate-500 mt-2">0 piezas en producción</p>
+                </div>
+            </div>
+
+            <!-- Gráfico Comparativo + Alertas de Entrega -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                
+                <!-- Gráfico Financiero (2 columnas en desktop) -->
+                <div class="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-100 shadow-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 class="font-display font-bold text-lg text-indigoTextil-900">Balance Financiero del Taller</h3>
+                            <p class="text-xs text-slate-500">Comparativa entre ingresos recibidos, inversiones y ganancia neta</p>
+                        </div>
+                    </div>
+                    <div class="h-64 w-full">
+                        <canvas id="financeChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Alertas de Entregas Próximas o Atrasadas -->
+                <div class="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm flex flex-col">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-display font-bold text-lg text-indigoTextil-900 flex items-center gap-2">
+                            <i class="ph-fill ph-bell-ringing text-terracota-500"></i>
+                            <span>Entregas Prioritarias</span>
+                        </h3>
+                        <button onclick="switchTab('pedidos')" class="text-xs font-semibold text-terracota-600 hover:underline">Ver todos</button>
+                    </div>
+                    <div id="dashboard-alerts-list" class="flex-1 space-y-3 overflow-y-auto max-h-64 pr-1">
+                        <!-- Se llena dinámicamente -->
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Últimos Movimientos Rápidos -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-display font-bold text-base text-indigoTextil-900">Últimos Pagos Recibidos</h3>
+                        <button onclick="switchTab('pagos')" class="text-xs text-indigo-600 font-medium hover:underline">Historial completo</button>
+                    </div>
+                    <div id="dashboard-recent-payments" class="divide-y divide-slate-100"></div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-display font-bold text-base text-indigoTextil-900">Últimas Inversiones en Insumos</h3>
+                        <button onclick="switchTab('inversiones')" class="text-xs text-indigo-600 font-medium hover:underline">Ver gastos</button>
+                    </div>
+                    <div id="dashboard-recent-expenses" class="divide-y divide-slate-100"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- SECCIÓN 2: PEDIDOS Y FECHAS DE ENTREGA     -->
+        <!-- ========================================== -->
+        <section id="tab-pedidos" class="tab-content hidden space-y-6">
+            
+            <!-- Formulario para Nuevo Pedido -->
+            <div class="no-print bg-white rounded-2xl p-6 border border-slate-100 shadow-sm">
+                <h3 class="font-display font-bold text-lg text-indigoTextil-900 mb-4 flex items-center gap-2">
+                    <i class="ph-fill ph-plus-circle text-terracota-500 text-xl"></i>
+                    <span>Registrar Nuevo Pedido de Bordado</span>
+                </h3>
+                <form id="form-pedido" onsubmit="handleAddPedido(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre del Cliente *</label>
+                        <input type="text" id="pedido-cliente" required placeholder="Ej. Colegio San José / María Pérez" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigoTextil-800">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Teléfono / WhatsApp</label>
+                        <input type="tel" id="pedido-telefono" placeholder="Ej. 8095551234" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigoTextil-800">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Descripción del Trabajo *</label>
+                        <input type="text" id="pedido-descripcion" required placeholder="Ej. 24 Polos escolares logo pecho izquierdo + nombre" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigoTextil-800">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Cantidad de Piezas *</label>
+                        <input type="number" id="pedido-cantidad" min="1" value="1" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigoTextil-800">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Precio Total Acordado *</label>
+                        <input type="number" id="pedido-total" step="0.01" min="0" required placeholder="0.00" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigoTextil-800">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Abono / Pago Inicial</label>
+                        <input type="number" id="pedido-abono" step="0.01" min="0" value="0" placeholder="0.00" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigoTextil-800">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Fecha de Entrega *</label>
+                        <input type="date" id="pedido-fecha" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigoTextil-800">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Estado Inicial</label>
+                        <select id="pedido-estado" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-indigoTextil-800">
+                            <option value="Pendiente">Pendiente</option>
+                            <option value="Digitalizando">Digitalizando / Ponchado</option>
+                            <option value="En máquina">En máquina</option>
+                            <option value="Listo">Listo para entrega</option>
+                            <option value="Entregado">Entregado</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Método del Abono (si aplica)</label>
+                        <select id="pedido-metodo" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-indigoTextil-800">
+                            <option value="Transferencia">Transferencia Bancaria</option>
+                            <option value="Efectivo">Efectivo</option>
+                            <option value="Tarjeta">Tarjeta</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2 flex items-end">
+                        <button type="submit" class="w-full bg-indigoTextil-900 hover:bg-indigoTextil-800 text-white font-semibold py-2.5 px-6 rounded-xl shadow-md transition-all flex items-center justify-center gap-2">
+                            <i class="ph-bold ph-check"></i>
+                            <span>Guardar Pedido</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Filtros y Buscador -->
+            <div class="no-print flex flex-col sm:flex-row gap-3 justify-between items-center bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
+                <div class="relative w-full sm:w-80">
+                    <i class="ph ph-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                    <input type="text" id="search-pedidos" oninput="renderPedidos()" placeholder="Buscar cliente o trabajo..." class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-terracota-500">
+                </div>
+                <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+                    <select id="filter-estado" onchange="renderPedidos()" class="rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white focus:outline-none">
+                        <option value="TODOS">Todos los estados</option>
+                        <option value="ACTIVOS">Solo Activos (No entregados)</option>
+                        <option value="Pendiente">Pendiente</option>
+                        <option value="Digitalizando">Digitalizando / Ponchado</option>
+                        <option value="En máquina">En máquina</option>
+                        <option value="Listo">Listo para entrega</option>
+                        <option value="Entregado">Entregado</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Lista / Tarjetas de Pedidos -->
+            <div id="pedidos-list-container" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                <!-- Se genera dinámicamente -->
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- SECCIÓN 3: PAGOS Y COBROS                  -->
+        <!-- ========================================== -->
+        <section id="tab-pagos" class="tab-content hidden space-y-6">
+            
+            <!-- Resumen Superior de Cobros -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm">
+                    <span class="text-xs font-semibold uppercase text-slate-400">Total Recaudado</span>
+                    <div id="pagos-total-recaudado" class="text-2xl font-display font-bold text-emerald-600 mt-1">RD$ 0.00</div>
+                </div>
+                <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm">
+                    <span class="text-xs font-semibold uppercase text-slate-400">Cuentas por Cobrar (Saldos)</span>
+                    <div id="pagos-total-pendiente" class="text-2xl font-display font-bold text-amber-600 mt-1">RD$ 0.00</div>
+                </div>
+                <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm">
+                    <span class="text-xs font-semibold uppercase text-slate-400">Transacciones Registradas</span>
+                    <div id="pagos-total-count" class="text-2xl font-display font-bold text-indigoTextil-900 mt-1">0</div>
+                </div>
+            </div>
+
+            <!-- Formulario para Registrar Ingreso Extra / Abono Directo -->
+            <div class="no-print bg-white rounded-2xl p-6 border border-slate-100 shadow-sm">
+                <h3 class="font-display font-bold text-lg text-indigoTextil-900 mb-4">Registrar Pago o Ingreso Adicional</h3>
+                <form onsubmit="handleAddPagoManual(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                    <div class="lg:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Concepto / Cliente *</label>
+                        <input type="text" id="pago-concepto" required placeholder="Ej. Venta de parches sueltos / Ponchado digital" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Monto *</label>
+                        <input type="number" id="pago-monto" step="0.01" min="0.01" required placeholder="0.00" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Método de Pago</label>
+                        <select id="pago-metodo" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white">
+                            <option value="Efectivo">Efectivo</option>
+                            <option value="Transferencia">Transferencia</option>
+                            <option value="Tarjeta">Tarjeta</option>
+                        </select>
+                    </div>
+                    <div class="flex items-end">
+                        <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 px-4 rounded-xl shadow-sm transition-all">
+                            + Registrar Cobro
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Tabla de Historial de Pagos -->
+            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                <div class="p-5 border-b border-slate-100 flex justify-between items-center">
+                    <h3 class="font-display font-bold text-base text-indigoTextil-900">Historial de Pagos Recibidos</h3>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50/80 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-100">
+                                <th class="py-3.5 px-5 font-semibold">Fecha</th>
+                                <th class="py-3.5 px-5 font-semibold">Cliente / Concepto</th>
+                                <th class="py-3.5 px-5 font-semibold">Método</th>
+                                <th class="py-3.5 px-5 font-semibold text-right">Monto</th>
+                                <th class="py-3.5 px-5 font-semibold text-center no-print">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-pagos-body" class="divide-y divide-slate-100 text-sm">
+                            <!-- Dinámico -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- SECCIÓN 4: INVERSIONES E INSUMOS           -->
+        <!-- ========================================== -->
+        <section id="tab-inversiones" class="tab-content hidden space-y-6">
+            
+            <!-- Formulario de Nueva Inversión / Gasto -->
+            <div class="no-print bg-white rounded-2xl p-6 border border-slate-100 shadow-sm">
+                <h3 class="font-display font-bold text-lg text-indigoTextil-900 mb-4 flex items-center gap-2">
+                    <i class="ph-fill ph-spool text-terracota-500 text-xl"></i>
+                    <span>Registrar Inversión o Compra de Insumos</span>
+                </h3>
+                <form onsubmit="handleAddInversion(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Categoría *</label>
+                        <select id="inv-categoria" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white">
+                            <option value="Hilos de bordar">Hilos de bordar</option>
+                            <option value="Pelón / Entretela">Pelón / Entretela</option>
+                            <option value="Prendas / Gorras base">Prendas / Gorras en blanco</option>
+                            <option value="Agujas y Bobinas">Agujas y Bobinas</option>
+                            <option value="Ponchado / Digitalización">Ponchado / Digitalización</option>
+                            <option value="Mantenimiento Máquina">Mantenimiento de Máquina</option>
+                            <option value="Otros Gastos">Otros Gastos Operativos</option>
+                        </select>
+                    </div>
+                    <div class="lg:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Descripción de la Compra *</label>
+                        <input type="text" id="inv-descripcion" required placeholder="Ej. 12 conos hilo poliéster Madeira + 1 rollo pelón" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Proveedor</label>
+                        <input type="text" id="inv-proveedor" placeholder="Ej. Casa del Hilo" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Monto Invertido *</label>
+                        <input type="number" id="inv-monto" step="0.01" min="0.01" required placeholder="0.00" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Fecha *</label>
+                        <input type="date" id="inv-fecha" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">
+                    </div>
+                    <div class="sm:col-span-2 lg:col-span-4 flex items-end justify-end">
+                        <button type="submit" class="w-full sm:w-auto bg-terracota-500 hover:bg-terracota-600 text-white font-semibold py-2.5 px-8 rounded-xl shadow-md transition-all">
+                            Guardar Inversión
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Tabla de Inversiones -->
+            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                <div class="p-5 border-b border-slate-100 flex justify-between items-center">
+                    <h3 class="font-display font-bold text-base text-indigoTextil-900">Registro de Inversiones y Gastos del Taller</h3>
+                    <span id="inv-total-badge" class="text-sm font-bold text-terracota-600 bg-terracota-50 px-3 py-1 rounded-full">Total: RD$ 0.00</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50/80 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-100">
+                                <th class="py-3.5 px-5 font-semibold">Fecha</th>
+                                <th class="py-3.5 px-5 font-semibold">Categoría</th>
+                                <th class="py-3.5 px-5 font-semibold">Descripción</th>
+                                <th class="py-3.5 px-5 font-semibold">Proveedor</th>
+                                <th class="py-3.5 px-5 font-semibold text-right">Monto</th>
+                                <th class="py-3.5 px-5 font-semibold text-center no-print">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-inversiones-body" class="divide-y divide-slate-100 text-sm">
+                            <!-- Dinámico -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- SECCIÓN 5: CALCULADORA DE COTIZACIÓN       -->
+        <!-- ========================================== -->
+        <section id="tab-cotizador" class="tab-content hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Parámetros del Bordado -->
+                <div class="lg:col-span-7 bg-white rounded-2xl p-6 border border-slate-100 shadow-sm space-y-5">
+                    <div>
+                        <h3 class="font-display font-bold text-lg text-indigoTextil-900">Calculadora de Precios de Bordado</h3>
+                        <p class="text-xs text-slate-500">Calcula el precio justo por puntadas, insumos, ponchado y margen de ganancia.</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Cantidad de Prendas</label>
+                            <input type="number" id="cot-cantidad" value="12" min="1" oninput="calcularCotizacion()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Número de Puntadas (aprox.)</label>
+                            <input type="number" id="cot-puntadas" value="8500" step="500" min="500" oninput="calcularCotizacion()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Tarifa por cada 1,000 puntadas</label>
+                            <input type="number" id="cot-tarifa-millar" value="15" step="1" min="1" oninput="calcularCotizacion()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Costo Prenda Base (0 si la trae el cliente)</label>
+                            <input type="number" id="cot-prenda" value="250" step="10" min="0" oninput="calcularCotizacion()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Insumos por pieza (Hilo, pelón, aguja)</label>
+                            <input type="number" id="cot-insumos" value="25" step="5" min="0" oninput="calcularCotizacion()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Costo Ponchado / Matriz (Pago único)</label>
+                            <input type="number" id="cot-ponchado" value="350" step="50" min="0" oninput="calcularCotizacion()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-semibold text-slate-600 mb-1">
+                            <span>Margen de Ganancia Deseado</span>
+                            <span id="cot-margen-label" class="text-terracota-600 font-bold">40%</span>
+                        </div>
+                        <input type="range" id="cot-margen" min="10" max="150" value="40" oninput="calcularCotizacion()" class="w-full accent-terracota-500 cursor-pointer">
+                    </div>
+                </div>
+
+                <!-- Resultado de la Cotización -->
+                <div class="lg:col-span-5 bg-indigoTextil-900 text-white rounded-2xl p-6 shadow-xl flex flex-col justify-between">
+                    <div>
+                        <span class="inline-block px-3 py-1 rounded-full bg-indigo-800 text-indigo-200 text-xs font-semibold mb-4">Presupuesto Sugerido</span>
+                        <div class="space-y-3 text-sm border-b border-indigo-800/80 pb-5">
+                            <div class="flex justify-between">
+                                <span class="text-indigo-300">Costo producción por unidad:</span>
+                                <span id="res-costo-unit" class="font-semibold">RD$ 0.00</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-indigo-300">Ponchado prorrateado / pieza:</span>
+                                <span id="res-ponchado-unit" class="font-semibold">RD$ 0.00</span>
+                            </div>
+                            <div class="flex justify-between text-emerald-400">
+                                <span>Ganancia neta estimada total:</span>
+                                <span id="res-ganancia-total" class="font-bold">RD$ 0.00</span>
+                            </div>
+                        </div>
+
+                        <div class="mt-6">
+                            <span class="text-xs uppercase tracking-wider text-indigo-300 block">Precio Sugerido por Pieza</span>
+                            <div id="res-precio-unit" class="text-3xl font-display font-bold text-white mt-1">RD$ 0.00</div>
+                        </div>
+
+                        <div class="mt-5 p-4 rounded-xl bg-indigoTextil-800/90 border border-indigo-700/60">
+                            <span class="text-xs uppercase tracking-wider text-terracota-100 block">Total del Pedido Cotizado</span>
+                            <div id="res-precio-total" class="text-3xl font-display font-extrabold text-terracota-500 mt-1">RD$ 0.00</div>
+                        </div>
+                    </div>
+
+                    <button onclick="pasarCotizacionAPedido()" class="mt-6 w-full py-3 px-4 rounded-xl bg-terracota-500 hover:bg-terracota-600 text-white font-semibold text-sm shadow-lg transition-all flex items-center justify-center gap-2">
+                        <i class="ph-bold ph-arrow-right"></i>
+                        <span>Convertir en Nuevo Pedido</span>
+                    </button>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ========================================== -->
+    <!-- LÓGICA DE APLICACIÓN (JAVASCRIPT)          -->
+    <!-- ========================================== -->
+    <script>
+
+        // --- ICONOS: convierte <i class="ph ph-xxx"> en iconos SVG ---
+        const ICON_MAP = {'needle':'scissors','t-shirt':'shirt','squares-four':'layout-grid','hand-coins':'hand-coins','spool':'package','calculator':'calculator','file-csv':'file-spreadsheet','trash':'trash-2','x':'x','list':'menu','wallet':'wallet','trend-up':'trending-up','shopping-bag':'shopping-bag','plus-circle':'circle-plus','plus':'plus','check':'check','check-circle':'circle-check','warning-circle':'circle-alert','clock':'clock','magnifying-glass':'search','calendar-blank':'calendar','whatsapp-logo':'message-circle','bell-ringing':'bell-ring','arrow-right':'arrow-right','printer':'printer'};
+        let iconQueued = false;
+        function renderIcons() {
+            iconQueued = false;
+            if (!window.lucide) return;
+            document.querySelectorAll('i[class*="ph-"]').forEach(el => {
+                const cls = [...el.classList];
+                const n = cls.find(c => c.startsWith('ph-') && !['ph-fill','ph-bold'].includes(c));
+                const name = n && ICON_MAP[n.slice(3)];
+                el.className = cls.filter(c => !c.startsWith('ph')).join(' ');
+                if (name) el.setAttribute('data-lucide', name); else el.remove();
+            });
+            try { lucide.createIcons(); } catch (e) {}
+        }
+        function queueIcons() { if (!iconQueued) { iconQueued = true; requestAnimationFrame(renderIcons); } }
+        new MutationObserver(queueIcons).observe(document.documentElement, { childList: true, subtree: true });
+
+        // --- UTILIDADES ---
+        function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+        function askConfirm(title, body, btnLabel, fn) {
+            const modal = document.getElementById('custom-modal');
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-body').innerHTML = `<p>${body}</p>`;
+            document.getElementById('modal-actions').innerHTML = `
+                <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-sm font-medium">Cancelar</button>
+                <button id="confirm-yes" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">${btnLabel}</button>`;
+            document.getElementById('confirm-yes').onclick = () => { closeModal(); fn(); };
+            modal.classList.remove('hidden'); modal.classList.add('flex');
+        }
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+        document.getElementById('custom-modal').addEventListener('click', e => { if (e.target.id === 'custom-modal') closeModal(); });
+
+        // --- ESTADO GLOBAL Y ALMACENAMIENTO ---
+        const STORAGE_KEY = 'taller_bordados_pro_v1';
+        let appState = {
+            currency: 'RD$',
+            pedidos: [],
+            pagos: [],
+            inversiones: []
+        };
+        let financeChartInstance = null;
+
+        // Obtener fecha actual en formato YYYY-MM-DD local
+        function getTodayStr(offsetDays = 0) {
+            const d = new Date();
+            d.setDate(d.getDate() + offsetDays);
+            const p = n => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+        }
+
+        // Datos de ejemplo realistas para primer inicio
+        function getInitialSampleData() {
+            const id1 = 'PED-101';
+            const id2 = 'PED-102';
+            const id3 = 'PED-103';
+            const id4 = 'PED-104';
+
+            return {
+                currency: 'RD$',
+                pedidos: [
+                    {
+                        id: id1,
+                        cliente: 'Colegio Santa María',
+                        telefono: '8095550192',
+                        descripcion: '30 Polos escolares con escudo bordado pecho izquierdo',
+                        cantidad: 30,
+                        total: 13500,
+                        pagado: 7000,
+                        fechaEntrega: getTodayStr(1), // Mañana
+                        estado: 'En máquina',
+                        fechaCreacion: getTodayStr(-4)
+                    },
+                    {
+                        id: id2,
+                        cliente: 'Constructora del Cibao',
+                        telefono: '8095558834',
+                        descripcion: '15 Gorras tipo trucker bordado 3D frontal',
+                        cantidad: 15,
+                        total: 6750,
+                        pagado: 6750,
+                        fechaEntrega: getTodayStr(0), // Hoy
+                        estado: 'Listo',
+                        fechaCreacion: getTodayStr(-5)
+                    },
+                    {
+                        id: id3,
+                        cliente: 'Clínica Dental Sonrisas',
+                        telefono: '8295554410',
+                        descripcion: '12 Batas médicas con logo y nombre personalizado',
+                        cantidad: 12,
+                        total: 7200,
+                        pagado: 3600,
+                        fechaEntrega: getTodayStr(5),
+                        estado: 'Digitalizando',
+                        fechaCreacion: getTodayStr(-1)
+                    },
+                    {
+                        id: id4,
+                        cliente: 'Club Deportivo Los Ángeles',
+                        telefono: '8095553321',
+                        descripcion: '25 Parches bordados termoadhesivos',
+                        cantidad: 25,
+                        total: 5000,
+                        pagado: 5000,
+                        fechaEntrega: getTodayStr(-3),
+                        estado: 'Entregado',
+                        fechaCreacion: getTodayStr(-10)
+                    }
+                ],
+                pagos: [
+                    { id: 'PAG-1', pedidoId: id4, concepto: 'Club Deportivo Los Ángeles (Pago completo)', monto: 5000, metodo: 'Transferencia', fecha: getTodayStr(-3) },
+                    { id: 'PAG-2', pedidoId: id1, concepto: 'Abono inicial - Colegio Santa María', monto: 7000, metodo: 'Transferencia', fecha: getTodayStr(-4) },
+                    { id: 'PAG-3', pedidoId: id2, concepto: 'Liquidación - Constructora del Cibao', monto: 6750, metodo: 'Efectivo', fecha: getTodayStr(-2) },
+                    { id: 'PAG-4', pedidoId: id3, concepto: 'Abono 50% - Clínica Dental Sonrisas', monto: 3600, metodo: 'Tarjeta', fecha: getTodayStr(-1) }
+                ],
+                inversiones: [
+                    { id: 'INV-1', categoria: 'Hilos de bordar', descripcion: 'Set 15 conos hilo poliéster colores básicos', proveedor: 'Distribuidora Textil', monto: 3200, fecha: getTodayStr(-6) },
+                    { id: 'INV-2', categoria: 'Pelón / Entretela', descripcion: 'Rollo pelón recortable 100 yardas', proveedor: 'Casa del Hilo', monto: 1850, fecha: getTodayStr(-5) },
+                    { id: 'INV-3', categoria: 'Prendas / Gorras base', descripcion: '15 Gorras acrílicas negras para pedido #102', proveedor: 'Importadora Gorras RD', monto: 2250, fecha: getTodayStr(-5) },
+                    { id: 'INV-4', categoria: 'Agujas y Bobinas', descripcion: 'Caja agujas Organ 75/11 + bobinas prellenadas', proveedor: 'Maquinaria Industrial', monto: 950, fecha: getTodayStr(-2) }
+                ]
+            };
+        }
+
+        // Cargar datos al iniciar
+        function loadData() {
+            let raw = null; try { raw = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+            if (raw) {
+                try {
+                    appState = JSON.parse(raw);
+                    appState.pedidos = appState.pedidos || []; appState.pagos = appState.pagos || []; appState.inversiones = appState.inversiones || [];
+                } catch (e) {
+                    appState = getInitialSampleData();
+                }
+            } else {
+                appState = getInitialSampleData();
+                saveData();
+            }
+            document.getElementById('currency-selector').value = appState.currency || 'RD$';
+        }
+
+        function saveData() {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {}
+            refreshAllViews();
+        }
+
+        // Formatear dinero
+        function formatMoney(amount) {
+            const num = parseFloat(amount) || 0;
+            return `${appState.currency} ${num.toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        }
+
+        function changeCurrency(newCurrency) {
+            appState.currency = newCurrency;
+            saveData();
+            calcularCotizacion();
+            showToast(`Moneda cambiada a ${newCurrency}`);
+        }
+
+        // --- NAVEGACIÓN ---
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                if (btn.dataset.tab === tabId) {
+                    btn.classList.add('bg-terracota-500', 'text-white', 'shadow-md');
+                    btn.classList.remove('text-indigo-200', 'hover:bg-indigo-800/60');
+                } else {
+                    btn.classList.remove('bg-terracota-500', 'text-white', 'shadow-md');
+                    btn.classList.add('text-indigo-200', 'hover:bg-indigo-800/60');
+                }
+            });
+
+            const titles = {
+                dashboard: ['Panel Principal', 'Resumen financiero, entregas próximas y estado general de tu taller.'],
+                pedidos: ['Pedidos y Fechas de Entrega', 'Controla producción, estados, abonos y fechas límite de tus clientes.'],
+                pagos: ['Pagos y Cobros', 'Historial de ingresos recibidos y seguimiento de cuentas por cobrar.'],
+                inversiones: ['Inversiones e Insumos', 'Registra compras de hilos, pelón, prendas, agujas y mantenimiento.'],
+                cotizador: ['Cotizador Rápido de Bordados', 'Calcula costos por puntadas y márgenes de ganancia en segundos.']
+            };
+
+            document.getElementById('page-title').textContent = titles[tabId][0];
+            document.getElementById('page-subtitle').textContent = titles[tabId][1];
+
+            // Cerrar menú móvil si está abierto
+            if (window.innerWidth < 768) {
+                document.getElementById('currency-box').classList.add('hidden');
+                document.getElementById('sidebar-footer').classList.add('hidden');
+            }
+            window.scrollTo({ top: 0 });
+        }
+
+        function toggleMobileMenu() {
+            document.getElementById('currency-box').classList.toggle('hidden');
+            document.getElementById('sidebar-footer').classList.toggle('hidden');
+        }
+
+        // --- NOTIFICACIONES TOAST ---
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgColor = type === 'success' ? 'bg-indigoTextil-900 border-emerald-500' : 'bg-rose-900 border-rose-500';
+            const icon = type === 'success' ? 'ph-check-circle text-emerald-400' : 'ph-warning-circle text-rose-400';
+
+            toast.className = `${bgColor} text-white px-4 py-3 rounded-xl shadow-xl border-l-4 flex items-center gap-3 text-sm font-medium transform transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto`;
+            toast.innerHTML = `<i class="ph-fill ${icon} text-xl"></i><span>${message}</span>`;
+
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        // --- CÁLCULO DE DÍAS PARA ENTREGA ---
+        function getDeliveryStatus(fechaStr, estado) {
+            if (estado === 'Entregado') {
+                return { label: 'Entregado', badgeClass: 'bg-slate-100 text-slate-600', urgent: false };
+            }
+            const today = new Date(getTodayStr() + 'T00:00:00');
+            const target = new Date(fechaStr + 'T00:00:00');
+            const diffDays = Math.round((target - today) / (1000 * 60 * 60 * 24));
+
+            if (diffDays < 0) {
+                return { label: `Atrasado (${Math.abs(diffDays)}d)`, badgeClass: 'bg-rose-100 text-rose-700 font-bold', urgent: true };
+            } else if (diffDays === 0) {
+                return { label: '¡Entrega HOY!', badgeClass: 'bg-terracota-100 text-terracota-700 font-bold animate-pulse', urgent: true };
+            } else if (diffDays === 1) {
+                return { label: 'Entrega mañana', badgeClass: 'bg-amber-100 text-amber-800 font-semibold', urgent: true };
+            } else if (diffDays <= 3) {
+                return { label: `En ${diffDays} días`, badgeClass: 'bg-amber-50 text-amber-700', urgent: true };
+            } else {
+                return { label: `En ${diffDays} días`, badgeClass: 'bg-emerald-50 text-emerald-700', urgent: false };
+            }
+        }
+
+        // --- GESTIÓN DE PEDIDOS ---
+        function handleAddPedido(e) {
+            e.preventDefault();
+            const cliente = document.getElementById('pedido-cliente').value.trim();
+            const telefono = document.getElementById('pedido-telefono').value.trim();
+            const descripcion = document.getElementById('pedido-descripcion').value.trim();
+            const cantidad = parseInt(document.getElementById('pedido-cantidad').value) || 1;
+            const total = parseFloat(document.getElementById('pedido-total').value) || 0;
+            const abono = parseFloat(document.getElementById('pedido-abono').value) || 0;
+            const fechaEntrega = document.getElementById('pedido-fecha').value;
+            const estado = document.getElementById('pedido-estado').value;
+            const metodo = document.getElementById('pedido-metodo').value;
+
+            if (abono > total) {
+                showToast('El abono no puede ser mayor al precio total', 'error');
+                return;
+            }
+
+            const newId = 'PED-' + (appState.pedidos.reduce((m, p) => Math.max(m, parseInt(String(p.id).replace(/\D/g, '')) || 0), 100) + 1);
+            const nuevoPedido = {
+                id: newId,
+                cliente,
+                telefono,
+                descripcion,
+                cantidad,
+                total,
+                pagado: abono,
+                fechaEntrega,
+                estado,
+                fechaCreacion: getTodayStr()
+            };
+
+            appState.pedidos.unshift(nuevoPedido);
+
+            // Si hubo abono inicial, registrarlo automáticamente en Pagos
+            if (abono > 0) {
+                appState.pagos.unshift({
+                    id: 'PAG-' + Date.now(),
+                    pedidoId: newId,
+                    concepto: `Abono inicial - ${cliente} (${descripcion.substring(0, 25)}...)`,
+                    monto: abono,
+                    metodo,
+                    fecha: getTodayStr()
+                });
+            }
+
+            e.target.reset();
+            document.getElementById('pedido-cantidad').value = 1;
+            document.getElementById('pedido-abono').value = 0;
+            document.getElementById('pedido-fecha').value = getTodayStr(3);
+
+            saveData();
+            showToast('Pedido registrado correctamente');
+        }
+
+        function updatePedidoEstado(id, nuevoEstado) {
+            const ped = appState.pedidos.find(p => p.id === id);
+            if (ped) {
+                ped.estado = nuevoEstado;
+                saveData();
+                showToast(`Estado actualizado a "${nuevoEstado}"`);
+            }
+        }
+
+        function openAbonoModal(pedidoId) {
+            const ped = appState.pedidos.find(p => p.id === pedidoId);
+            if (!ped) return;
+            const saldo = ped.total - ped.pagado;
+
+            const modal = document.getElementById('custom-modal');
+            document.getElementById('modal-title').textContent = `Registrar Pago - ${ped.cliente}`;
+            document.getElementById('modal-body').innerHTML = `
+                <div class="space-y-4">
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex justify-between text-xs">
+                        <span>Saldo pendiente actual:</span>
+                        <strong class="text-terracota-600 text-sm">${formatMoney(saldo)}</strong>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Monto a abonar</label>
+                        <input type="number" id="modal-abono-monto" step="0.01" max="${saldo}" value="${saldo.toFixed(2)}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Método de pago</label>
+                        <select id="modal-abono-metodo" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                            <option value="Efectivo">Efectivo</option>
+                            <option value="Transferencia">Transferencia</option>
+                            <option value="Tarjeta">Tarjeta</option>
+                        </select>
+                    </div>
+                </div>
+            `;
+            document.getElementById('modal-actions').innerHTML = `
+                <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-sm font-medium">Cancelar</button>
+                <button onclick="confirmarAbonoPedido('${pedidoId}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Confirmar Pago</button>
+            `;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function confirmarAbonoPedido(pedidoId) {
+            const ped = appState.pedidos.find(p => p.id === pedidoId);
+            const monto = parseFloat(document.getElementById('modal-abono-monto').value) || 0;
+            const metodo = document.getElementById('modal-abono-metodo').value;
+            const saldo = ped.total - ped.pagado;
+
+            if (monto <= 0 || monto > saldo + 0.01) {
+                showToast('Monto inválido', 'error');
+                return;
+            }
+
+            ped.pagado += monto;
+            appState.pagos.unshift({
+                id: 'PAG-' + Date.now(),
+                pedidoId: ped.id,
+                concepto: `${ped.pagado >= ped.total ? 'Liquidación final' : 'Abono'} - ${ped.cliente}`,
+                monto,
+                metodo,
+                fecha: getTodayStr()
+            });
+
+            closeModal();
+            saveData();
+            showToast(`Pago de ${formatMoney(monto)} registrado`);
+        }
+
+        function deletePedido(id) {
+            const p = appState.pedidos.find(x => x.id === id);
+            askConfirm('¿Eliminar pedido?', `Se eliminará el pedido de <strong>${esc(p ? p.cliente : '')}</strong>. Los pagos ya registrados se mantienen en el historial.`, 'Sí, eliminar', () => {
+                appState.pedidos = appState.pedidos.filter(x => x.id !== id);
+                saveData();
+                showToast('Pedido eliminado');
+            });
+        }
+
+        // --- GESTIÓN DE PAGOS MANUALES ---
+        function handleAddPagoManual(e) {
+            e.preventDefault();
+            const concepto = document.getElementById('pago-concepto').value.trim();
+            const monto = parseFloat(document.getElementById('pago-monto').value) || 0;
+            const metodo = document.getElementById('pago-metodo').value;
+
+            appState.pagos.unshift({
+                id: 'PAG-' + Date.now(),
+                pedidoId: null,
+                concepto,
+                monto,
+                metodo,
+                fecha: getTodayStr()
+            });
+
+            e.target.reset();
+            saveData();
+            showToast('Ingreso registrado');
+        }
+
+        function deletePago(id) {
+            const p = appState.pagos.find(x => x.id === id);
+            askConfirm('¿Eliminar este pago?', `Se quitará <strong>${esc(p ? p.concepto : '')}</strong> (${p ? formatMoney(p.monto) : ''}) de tus ingresos. Si venía de un pedido, el saldo de ese pedido no cambia.`, 'Sí, eliminar', () => {
+                appState.pagos = appState.pagos.filter(x => x.id !== id);
+                saveData();
+                showToast('Registro de pago eliminado');
+            });
+        }
+
+        // --- GESTIÓN DE INVERSIONES ---
+        function handleAddInversion(e) {
+            e.preventDefault();
+            const categoria = document.getElementById('inv-categoria').value;
+            const descripcion = document.getElementById('inv-descripcion').value.trim();
+            const proveedor = document.getElementById('inv-proveedor').value.trim() || 'General';
+            const monto = parseFloat(document.getElementById('inv-monto').value) || 0;
+            const fecha = document.getElementById('inv-fecha').value;
+
+            appState.inversiones.unshift({
+                id: 'INV-' + Date.now(),
+                categoria,
+                descripcion,
+                proveedor,
+                monto,
+                fecha
+            });
+
+            e.target.reset();
+            document.getElementById('inv-fecha').value = getTodayStr();
+            saveData();
+            showToast('Inversión registrada');
+        }
+
+        function deleteInversion(id) {
+            const i = appState.inversiones.find(x => x.id === id);
+            askConfirm('¿Eliminar esta inversión?', `Se quitará <strong>${esc(i ? i.descripcion : '')}</strong> de tus gastos.`, 'Sí, eliminar', () => {
+                appState.inversiones = appState.inversiones.filter(x => x.id !== id);
+                saveData();
+                showToast('Inversión eliminada');
+            });
+        }
+
+        // --- RENDERIZADO DE TODAS LAS VISTAS ---
+        function refreshAllViews() {
+            renderDashboard();
+            renderPedidos();
+            renderPagos();
+            renderInversiones();
+        }
+
+        function renderDashboard() {
+            const totalIngresos = appState.pagos.reduce((acc, p) => acc + p.monto, 0);
+            const totalInversiones = appState.inversiones.reduce((acc, i) => acc + i.monto, 0);
+            const gananciaNeta = totalIngresos - totalInversiones;
+            const margen = totalIngresos > 0 ? ((gananciaNeta / totalIngresos) * 100).toFixed(1) : 0;
+
+            const pedidosActivos = appState.pedidos.filter(p => p.estado !== 'Entregado');
+            const totalPorCobrar = appState.pedidos.reduce((acc, p) => acc + Math.max(0, p.total - p.pagado), 0);
+            const piezasActivas = pedidosActivos.reduce((acc, p) => acc + p.cantidad, 0);
+
+            document.getElementById('kpi-ingresos').textContent = formatMoney(totalIngresos);
+            document.getElementById('kpi-por-cobrar').innerHTML = `<i class="ph ph-clock"></i> <span>${formatMoney(totalPorCobrar)} por cobrar</span>`;
+            document.getElementById('kpi-inversiones').textContent = formatMoney(totalInversiones);
+            document.getElementById('kpi-inversiones-count').textContent = `${appState.inversiones.length} compras de insumos`;
+            
+            const gananciaEl = document.getElementById('kpi-ganancia');
+            gananciaEl.textContent = formatMoney(gananciaNeta);
+            gananciaEl.className = `text-2xl font-display font-bold ${gananciaNeta >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
+            document.getElementById('kpi-margen').textContent = `Margen operativo: ${margen}%`;
+
+            document.getElementById('kpi-pedidos-activos').textContent = pedidosActivos.length;
+            document.getElementById('nav-badge-pedidos').textContent = pedidosActivos.length;
+            document.getElementById('kpi-piezas-totales').textContent = `${piezasActivas} piezas en producción`;
+
+            // Alertas de entregas próximas
+            const alertsContainer = document.getElementById('dashboard-alerts-list');
+            const sortedActive = [...pedidosActivos].sort((a, b) => a.fechaEntrega.localeCompare(b.fechaEntrega));
+
+            if (sortedActive.length === 0) {
+                alertsContainer.innerHTML = `<p class="text-sm text-slate-400 text-center py-8">No hay entregas pendientes.</p>`;
+            } else {
+                alertsContainer.innerHTML = sortedActive.slice(0, 5).map(p => {
+                    const statusInfo = getDeliveryStatus(p.fechaEntrega, p.estado);
+                    const saldo = p.total - p.pagado;
+                    return `
+                        <div class="p-3 rounded-xl border border-slate-100 bg-slate-50/60 flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="text-sm font-bold text-slate-800 truncate">${esc(p.cliente)}</p>
+                                <p class="text-xs text-slate-500 truncate">${p.cantidad} pzs • ${esc(p.descripcion)}</p>
+                                ${saldo > 0 ? `<span class="text-[11px] text-amber-700 font-medium">Resta: ${formatMoney(saldo)}</span>` : `<span class="text-[11px] text-emerald-600 font-medium">Pagado 100%</span>`}
+                            </div>
+                            <span class="px-2.5 py-1 rounded-lg text-xs whitespace-nowrap ${statusInfo.badgeClass}">${statusInfo.label}</span>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // Últimos pagos
+            const recentPaymentsEl = document.getElementById('dashboard-recent-payments');
+            recentPaymentsEl.innerHTML = appState.pagos.slice(0, 4).map(p => `
+                <div class="py-2.5 flex items-center justify-between text-sm">
+                    <div class="min-w-0 pr-2">
+                        <p class="font-medium text-slate-800 truncate">${esc(p.concepto)}</p>
+                        <span class="text-xs text-slate-400">${esc(p.fecha)} • ${esc(p.metodo)}</span>
+                    </div>
+                    <span class="font-bold text-emerald-600 whitespace-nowrap">+${formatMoney(p.monto)}</span>
+                </div>
+            `).join('') || `<p class="text-xs text-slate-400 py-4">Sin pagos registrados.</p>`;
+
+            // Últimas inversiones
+            const recentExpEl = document.getElementById('dashboard-recent-expenses');
+            recentExpEl.innerHTML = appState.inversiones.slice(0, 4).map(i => `
+                <div class="py-2.5 flex items-center justify-between text-sm">
+                    <div class="min-w-0 pr-2">
+                        <p class="font-medium text-slate-800 truncate">${esc(i.descripcion)}</p>
+                        <span class="text-xs text-slate-400">${esc(i.fecha)} • ${esc(i.categoria)}</span>
+                    </div>
+                    <span class="font-bold text-terracota-600 whitespace-nowrap">-${formatMoney(i.monto)}</span>
+                </div>
+            `).join('') || `<p class="text-xs text-slate-400 py-4">Sin inversiones registradas.</p>`;
+
+            updateChart(totalIngresos, totalInversiones, Math.max(0, gananciaNeta));
+        }
+
+        function updateChart(ingresos, inversiones, ganancia) {
+            const ctx = document.getElementById('financeChart').getContext('2d');
+            if (financeChartInstance) {
+                financeChartInstance.destroy();
+            }
+
+            financeChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Ingresos Cobrados', 'Inversiones / Gastos', 'Ganancia Neta'],
+                    datasets: [{
+                        label: `Monto (${appState.currency})`,
+                        data: [ingresos, inversiones, ganancia],
+                        backgroundColor: ['#2563eb', '#e05a47', '#10b981'],
+                        borderRadius: 10,
+                        barThickness: 48
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: '#f1f5f9' },
+                            ticks: {
+                                callback: value => `${appState.currency} ${value.toLocaleString()}`
+                            }
+                        },
+                        x: {
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderPedidos() {
+            const query = document.getElementById('search-pedidos').value.toLowerCase();
+            const filterEstado = document.getElementById('filter-estado').value;
+            const container = document.getElementById('pedidos-list-container');
+
+            const filtered = appState.pedidos.filter(p => {
+                const matchesText = p.cliente.toLowerCase().includes(query) || p.descripcion.toLowerCase().includes(query);
+                if (!matchesText) return false;
+                if (filterEstado === 'TODOS') return true;
+                if (filterEstado === 'ACTIVOS') return p.estado !== 'Entregado';
+                return p.estado === filterEstado;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-10 text-center text-slate-400 border border-slate-100">No se encontraron pedidos con esos filtros.</div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(p => {
+                const saldo = Math.max(0, p.total - p.pagado);
+                const statusInfo = getDeliveryStatus(p.fechaEntrega, p.estado);
+                const pctPagado = p.total > 0 ? Math.min(100, Math.round((p.pagado / p.total) * 100)) : 100;
+                let cleanPhone = String(p.telefono || '').replace(/\D/g, '');
+                if (cleanPhone.length === 10) cleanPhone = '1' + cleanPhone; // código de país RD/EE.UU.
+                const waMsg = encodeURIComponent(`Hola ${p.cliente}, te saludamos de Taller de Bordados Pro respecto a tu pedido: ${p.descripcion} (Entrega: ${p.fechaEntrega}).`);
+
+                return `
+                    <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
+                        <div>
+                            <!-- Cabecera Tarjeta -->
+                            <div class="flex items-start justify-between gap-2 mb-3">
+                                <div>
+                                    <span class="text-[11px] font-bold text-slate-400 uppercase">${esc(p.id)} • ${p.cantidad} pzs</span>
+                                    <h4 class="font-display font-bold text-base text-indigoTextil-900">${esc(p.cliente)}</h4>
+                                </div>
+                                <span class="px-2.5 py-1 rounded-lg text-xs whitespace-nowrap ${statusInfo.badgeClass}">${statusInfo.label}</span>
+                            </div>
+
+                            <p class="text-sm text-slate-600 mb-4 line-clamp-2">${esc(p.descripcion)}</p>
+
+                            <!-- Fecha y WhatsApp -->
+                            <div class="flex items-center justify-between text-xs text-slate-500 mb-4 bg-slate-50 p-2.5 rounded-xl">
+                                <span class="flex items-center gap-1.5 font-medium">
+                                    <i class="ph ph-calendar-blank text-base text-indigoTextil-800"></i>
+                                    Entrega: <strong>${esc(p.fechaEntrega)}</strong>
+                                </span>
+                                ${cleanPhone ? `
+                                    <a href="https://wa.me/${cleanPhone}?text=${waMsg}" target="_blank" rel="noopener" class="text-emerald-600 hover:text-emerald-700 font-semibold flex items-center gap-1">
+                                        <i class="ph-fill ph-whatsapp-logo text-base"></i> WhatsApp
+                                    </a>
+                                ` : ''}
+                            </div>
+
+                            <!-- Barra de Pago -->
+                            <div class="space-y-1.5 mb-4">
+                                <div class="flex justify-between text-xs">
+                                    <span class="text-slate-500">Total: <strong class="text-slate-800">${formatMoney(p.total)}</strong></span>
+                                    <span class="${saldo > 0 ? 'text-terracota-600 font-bold' : 'text-emerald-600 font-bold'}">
+                                        ${saldo > 0 ? `Resta: ${formatMoney(saldo)}` : 'Pagado'}
+                                    </span>
+                                </div>
+                                <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                                    <div class="h-full ${saldo > 0 ? 'bg-amber-500' : 'bg-emerald-500'} rounded-full" style="width: ${pctPagado}%"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Controles de Estado y Cobro -->
+                        <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <select onchange="updatePedidoEstado('${esc(p.id)}', this.value)" class="text-xs font-semibold rounded-lg border border-slate-200 px-2.5 py-1.5 bg-slate-50 text-indigoTextil-900 focus:outline-none">
+                                <option value="Pendiente" ${p.estado === 'Pendiente' ? 'selected' : ''}>Pendiente</option>
+                                <option value="Digitalizando" ${p.estado === 'Digitalizando' ? 'selected' : ''}>Digitalizando</option>
+                                <option value="En máquina" ${p.estado === 'En máquina' ? 'selected' : ''}>En máquina</option>
+                                <option value="Listo" ${p.estado === 'Listo' ? 'selected' : ''}>Listo</option>
+                                <option value="Entregado" ${p.estado === 'Entregado' ? 'selected' : ''}>Entregado</option>
+                            </select>
+
+                            <div class="flex items-center gap-1.5">
+                                ${saldo > 0 ? `
+                                    <button onclick="openAbonoModal('${esc(p.id)}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold transition-colors" title="Registrar Abono">
+                                        + Abono
+                                    </button>
+                                ` : ''}
+                                <button onclick="deletePedido('${esc(p.id)}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors" title="Eliminar Pedido">
+                                    <i class="ph ph-trash text-base"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderPagos() {
+            const totalRecaudado = appState.pagos.reduce((acc, p) => acc + p.monto, 0);
+            const totalPendiente = appState.pedidos
+                .reduce((acc, p) => acc + Math.max(0, p.total - p.pagado), 0);
+
+            document.getElementById('pagos-total-recaudado').textContent = formatMoney(totalRecaudado);
+            document.getElementById('pagos-total-pendiente').textContent = formatMoney(totalPendiente);
+            document.getElementById('pagos-total-count').textContent = appState.pagos.length;
+
+            const tbody = document.getElementById('tabla-pagos-body');
+            if (appState.pagos.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400">No hay pagos registrados todavía.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = appState.pagos.map(p => `
+                <tr class="hover:bg-slate-50/70 transition-colors">
+                    <td class="py-3.5 px-5 text-slate-500 whitespace-nowrap">${esc(p.fecha)}</td>
+                    <td class="py-3.5 px-5 font-medium text-slate-800">${esc(p.concepto)}</td>
+                    <td class="py-3.5 px-5">
+                        <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-50 text-indigoTextil-800">${esc(p.metodo)}</span>
+                    </td>
+                    <td class="py-3.5 px-5 text-right font-bold text-emerald-600 whitespace-nowrap">${formatMoney(p.monto)}</td>
+                    <td class="py-3.5 px-5 text-center no-print">
+                        <button onclick="deletePago('${esc(p.id)}')" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg">
+                            <i class="ph ph-trash text-base"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderInversiones() {
+            const totalInv = appState.inversiones.reduce((acc, i) => acc + i.monto, 0);
+            document.getElementById('inv-total-badge').textContent = `Total Invertido: ${formatMoney(totalInv)}`;
+
+            const tbody = document.getElementById('tabla-inversiones-body');
+            if (appState.inversiones.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">No hay inversiones registradas.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = appState.inversiones.map(i => `
+                <tr class="hover:bg-slate-50/70 transition-colors">
+                    <td class="py-3.5 px-5 text-slate-500 whitespace-nowrap">${esc(i.fecha)}</td>
+                    <td class="py-3.5 px-5">
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-terracota-50 text-terracota-700">${esc(i.categoria)}</span>
+                    </td>
+                    <td class="py-3.5 px-5 font-medium text-slate-800">${esc(i.descripcion)}</td>
+                    <td class="py-3.5 px-5 text-slate-500">${esc(i.proveedor)}</td>
+                    <td class="py-3.5 px-5 text-right font-bold text-terracota-600 whitespace-nowrap">${formatMoney(i.monto)}</td>
+                    <td class="py-3.5 px-5 text-center no-print">
+                        <button onclick="deleteInversion('${i.id}')" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg">
+                            <i class="ph ph-trash text-base"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // --- COTIZADOR RÁPIDO ---
+        let ultimaCotizacion = { cantidad: 12, total: 0, puntadas: 8500 };
+
+        function calcularCotizacion() {
+            const cantidad = Math.max(1, parseInt(document.getElementById('cot-cantidad').value) || 1);
+            const puntadas = Math.max(0, parseInt(document.getElementById('cot-puntadas').value) || 0);
+            const tarifaMillar = Math.max(0, parseFloat(document.getElementById('cot-tarifa-millar').value) || 0);
+            const costoPrenda = Math.max(0, parseFloat(document.getElementById('cot-prenda').value) || 0);
+            const costoInsumos = Math.max(0, parseFloat(document.getElementById('cot-insumos').value) || 0);
+            const costoPonchado = Math.max(0, parseFloat(document.getElementById('cot-ponchado').value) || 0);
+            const margenPct = parseInt(document.getElementById('cot-margen').value) || 0;
+
+            document.getElementById('cot-margen-label').textContent = `${margenPct}%`;
+
+            const costoBordadoUnit = (puntadas / 1000) * tarifaMillar;
+            const ponchadoPorPieza = costoPonchado / cantidad;
+            const costoBaseUnit = costoPrenda + costoInsumos + costoBordadoUnit + ponchadoPorPieza;
+            
+            const precioVentaUnit = costoBaseUnit * (1 + margenPct / 100);
+            const precioVentaTotal = precioVentaUnit * cantidad;
+            const gananciaTotal = precioVentaTotal - (costoBaseUnit * cantidad);
+
+            ultimaCotizacion = { cantidad, total: Math.round(precioVentaTotal), puntadas };
+
+            document.getElementById('res-costo-unit').textContent = formatMoney(costoBaseUnit);
+            document.getElementById('res-ponchado-unit').textContent = formatMoney(ponchadoPorPieza);
+            document.getElementById('res-ganancia-total').textContent = formatMoney(gananciaTotal);
+            document.getElementById('res-precio-unit').textContent = formatMoney(precioVentaUnit);
+            document.getElementById('res-precio-total').textContent = formatMoney(precioVentaTotal);
+        }
+
+        function pasarCotizacionAPedido() {
+            switchTab('pedidos');
+            document.getElementById('pedido-cantidad').value = ultimaCotizacion.cantidad;
+            document.getElementById('pedido-total').value = ultimaCotizacion.total;
+            document.getElementById('pedido-descripcion').value = `Bordado personalizado (${ultimaCotizacion.puntadas.toLocaleString()} puntadas)`;
+            document.getElementById('pedido-cliente').focus();
+            showToast('Datos de cotización transferidos al formulario');
+        }
+
+        // --- EXPORTACIÓN Y LIMPIEZA ---
+        async function exportToCSV() {
+            const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+            let csv = '\uFEFFTIPO,FECHA,DESCRIPCION_O_CLIENTE,DETALLE_O_METODO,MONTO\n';
+            appState.pagos.forEach(p => { csv += `INGRESO,${p.fecha},${q(p.concepto)},${q(p.metodo)},${p.monto}\n`; });
+            appState.inversiones.forEach(i => { csv += `INVERSION,${i.fecha},${q(i.descripcion)},${q(i.categoria)},-${i.monto}\n`; });
+            try {
+                const dl = await claude.use('downloads');
+                if (!dl) throw new Error('no-downloads');
+                await dl.save({ filename: `Reporte_Taller_Bordados_${getTodayStr()}.csv`, data: csv });
+                showToast('Reporte CSV listo');
+            } catch (e) {
+                showToast('No se pudo descargar aquí. Abre la página en tu navegador e inténtalo de nuevo.', 'error');
+            }
+        }
+
+        function confirmClearData() {
+            const modal = document.getElementById('custom-modal');
+            document.getElementById('modal-title').textContent = '¿Empezar desde cero?';
+            document.getElementById('modal-body').innerHTML = `
+                <p>Esto borrará todos los pedidos, pagos e inversiones actuales (incluyendo los datos de ejemplo) para que puedas comenzar con tu taller limpio.</p>
+            `;
+            document.getElementById('modal-actions').innerHTML = `
+                <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-sm font-medium">Cancelar</button>
+                <button onclick="executeClearData()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">Sí, borrar todo</button>
+            `;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function executeClearData() {
+            appState.pedidos = [];
+            appState.pagos = [];
+            appState.inversiones = [];
+            saveData();
+            closeModal();
+            showToast('Todos los datos han sido limpiados');
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('custom-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // --- INICIALIZACIÓN ---
+        window.onload = function () {
+            loadData();
+            document.getElementById('pedido-fecha').value = getTodayStr(3);
+            document.getElementById('inv-fecha').value = getTodayStr();
+            refreshAllViews();
+            calcularCotizacion();
+        };
+    </script>
+</body>
+</html>
