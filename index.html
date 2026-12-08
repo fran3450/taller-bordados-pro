@@ -3,6 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#1e1b4b">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Taller Bordados">
     <title>Taller de Bordados Pro - Gestión Integral</title>
     <meta name="claude:search" content="Aplicación de gestión para un taller de bordados: registra pedidos y fechas de entrega, abonos y cobros, compras de insumos, ganancia neta y un cotizador por puntadas. Panel con gráfico financiero, WhatsApp al cliente y exportación a CSV. Similar a un sistema de punto de venta o control de taller.">
     <!-- Tailwind CSS -->
@@ -11,6 +15,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <!-- Phosphor Icons para iconografía limpia y moderna -->
     <script src="https://cdn.jsdelivr.net/npm/lucide@0.383.0/dist/umd/lucide.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.js"></script>
     <!-- Google Fonts: Inter & Plus Jakarta Sans -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     
@@ -55,6 +60,12 @@
             color: #1e293b;
         }
         svg.lucide { width: 1em; height: 1em; flex-shrink: 0; }
+        html { -webkit-text-size-adjust: 100%; }
+        body { overflow-x: hidden; }
+        :root { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+        main > * { max-width: 1400px; margin-left: auto; margin-right: auto; }
+        @media (max-width: 767px) { input, select, textarea { font-size: 16px !important; } }
+        @media (pointer: coarse) { button, select, input:not([type=range]):not([type=checkbox]) { min-height: 44px; } .nav-btn { min-height: 48px; } }
         #main-nav::-webkit-scrollbar { display: none; }
         /* Scrollbar personalizado sutil */
         ::-webkit-scrollbar {
@@ -84,9 +95,31 @@
     <!-- Contenedor de Notificaciones Toast -->
     <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
+    <!-- Pantalla de acceso (Supabase) -->
+    <div id="login-overlay" class="fixed inset-0 z-[60] bg-indigoTextil-900 hidden items-center justify-center p-4 overflow-y-auto">
+        <form onsubmit="event.preventDefault(); doAuth('login')" class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+            <div class="text-center">
+                <h2 class="text-xl font-display font-bold text-indigoTextil-900">Taller de Bordados Pro</h2>
+                <p class="text-sm text-slate-500 mt-1">Entra para ver tus pedidos desde cualquier dispositivo</p>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1" for="auth-email">Correo</label>
+                <input id="auth-email" type="email" autocomplete="username" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1" for="auth-pass">Contraseña</label>
+                <input id="auth-pass" type="password" autocomplete="current-password" minlength="6" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm">
+            </div>
+            <p id="auth-msg" class="text-sm text-rose-600 min-h-[1.25rem]" role="alert"></p>
+            <button type="submit" id="auth-login" class="w-full px-4 py-2.5 rounded-xl bg-terracota-500 hover:bg-terracota-600 text-white text-sm font-semibold">Entrar</button>
+            <button type="button" onclick="doAuth('signup')" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50">Crear cuenta nueva</button>
+            <button type="button" onclick="resetPassword()" class="w-full text-xs text-slate-500 hover:text-slate-700 underline">Olvidé mi contraseña</button>
+        </form>
+    </div>
+
     <!-- Modal Confirmación / Limpiar Datos / Registrar Pago -->
     <div id="custom-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-100 transform transition-all">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 border border-slate-100 transform transition-all">
             <div class="flex items-center justify-between mb-4">
                 <h3 id="modal-title" class="text-lg font-display font-bold text-indigoTextil-900">Título Modal</h3>
                 <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
@@ -168,7 +201,12 @@
             </button>
             <button onclick="confirmClearData()" class="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-indigo-300 hover:text-rose-300 hover:bg-rose-950/30 text-xs transition-all">
                 <i class="ph ph-trash text-base"></i>
-                <span>Limpiar datos de ejemplo</span>
+                <span>Borrar todos los datos</span>
+            </button>
+            <p id="sync-status" class="hidden text-center text-[11px] text-indigo-300 pt-1"></p>
+            <button id="btn-logout" onclick="logout()" class="hidden w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-indigo-200 hover:bg-indigo-800/70 text-xs transition-all">
+                <i class="ph ph-sign-out text-base"></i>
+                <span>Cerrar sesión</span>
             </button>
         </div>
     </aside>
@@ -260,7 +298,7 @@
                             <p class="text-xs text-slate-500">Comparativa entre ingresos recibidos, inversiones y ganancia neta</p>
                         </div>
                     </div>
-                    <div class="h-64 w-full">
+                    <div class="h-56 sm:h-64 w-full">
                         <canvas id="financeChart"></canvas>
                     </div>
                 </div>
@@ -636,7 +674,7 @@
     <script>
 
         // --- ICONOS: convierte <i class="ph ph-xxx"> en iconos SVG ---
-        const ICON_MAP = {'needle':'scissors','t-shirt':'shirt','squares-four':'layout-grid','hand-coins':'hand-coins','spool':'package','calculator':'calculator','file-csv':'file-spreadsheet','trash':'trash-2','x':'x','list':'menu','wallet':'wallet','trend-up':'trending-up','shopping-bag':'shopping-bag','plus-circle':'circle-plus','plus':'plus','check':'check','check-circle':'circle-check','warning-circle':'circle-alert','clock':'clock','magnifying-glass':'search','calendar-blank':'calendar','whatsapp-logo':'message-circle','bell-ringing':'bell-ring','arrow-right':'arrow-right','printer':'printer'};
+        const ICON_MAP = {'needle':'scissors','t-shirt':'shirt','squares-four':'layout-grid','hand-coins':'hand-coins','spool':'package','calculator':'calculator','file-csv':'file-spreadsheet','trash':'trash-2','x':'x','list':'menu','wallet':'wallet','trend-up':'trending-up','shopping-bag':'shopping-bag','plus-circle':'circle-plus','plus':'plus','check':'check','check-circle':'circle-check','warning-circle':'circle-alert','clock':'clock','magnifying-glass':'search','calendar-blank':'calendar','whatsapp-logo':'message-circle','bell-ringing':'bell-ring','arrow-right':'arrow-right','printer':'printer','sign-out':'log-out'};
         let iconQueued = false;
         function renderIcons() {
             iconQueued = false;
@@ -778,7 +816,7 @@
         }
 
         function saveData() {
-            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {}
+            if (cloudUser) { syncCloud(); } else { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {} }
             refreshAllViews();
         }
 
@@ -1434,12 +1472,217 @@
             modal.classList.remove('flex');
         }
 
+        // --- NUBE (SUPABASE): inicio de sesión y guardado ---
+        // La clave "publishable" es pública por diseño; la seguridad la dan las políticas RLS de cada tabla.
+        const SUPABASE_URL = 'https://omcixmwwutrcpcfmmgax.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_E4HVGWNuuiRABYp2sAgIuw_K4VAPN5W';
+        let sb = null, cloudUser = null, syncing = false, syncAgain = false;
+        let lastSnap = { pedidos: {}, pagos: {}, inversiones: {} };
+        const n2 = v => Number(v) || 0;
+        const TABLES = {
+            pedidos: {
+                order: 'fecha_creacion',
+                toRow: p => ({ id: p.id, cliente: p.cliente, telefono: p.telefono || '', descripcion: p.descripcion, cantidad: parseInt(p.cantidad) || 1, total: n2(p.total), pagado: n2(p.pagado), fecha_entrega: p.fechaEntrega || null, estado: p.estado, fecha_creacion: p.fechaCreacion || getTodayStr() }),
+                fromRow: r => ({ id: r.id, cliente: r.cliente, telefono: r.telefono, descripcion: r.descripcion, cantidad: r.cantidad, total: n2(r.total), pagado: n2(r.pagado), fechaEntrega: r.fecha_entrega, estado: r.estado, fechaCreacion: r.fecha_creacion })
+            },
+            pagos: {
+                order: 'fecha',
+                toRow: p => ({ id: p.id, pedido_id: p.pedidoId || null, concepto: p.concepto, monto: n2(p.monto), metodo: p.metodo, fecha: p.fecha || getTodayStr() }),
+                fromRow: r => ({ id: r.id, pedidoId: r.pedido_id, concepto: r.concepto, monto: n2(r.monto), metodo: r.metodo, fecha: r.fecha })
+            },
+            inversiones: {
+                order: 'fecha',
+                toRow: i => ({ id: i.id, categoria: i.categoria, descripcion: i.descripcion, proveedor: i.proveedor || 'General', monto: n2(i.monto), fecha: i.fecha || getTodayStr() }),
+                fromRow: r => ({ id: r.id, categoria: r.categoria, descripcion: r.descripcion, proveedor: r.proveedor, monto: n2(r.monto), fecha: r.fecha })
+            }
+        };
+
+        function snapshotFrom(state) {
+            const snap = {};
+            for (const [t, m] of Object.entries(TABLES)) {
+                snap[t] = {};
+                (state[t] || []).forEach(x => { snap[t][x.id] = JSON.stringify(m.toRow(x)); });
+            }
+            return snap;
+        }
+
+        function setSync(status) {
+            const el = document.getElementById('sync-status');
+            el.classList.remove('hidden');
+            el.textContent = status === 'ok' ? 'Guardado en la nube' : status === 'saving' ? 'Guardando…' : 'Sin guardar: se reintentará';
+        }
+
+        async function syncCloud() {
+            if (!sb || !cloudUser) return;
+            if (syncing) { syncAgain = true; return; }
+            syncing = true;
+            setSync('saving');
+            try {
+                for (const [t, m] of Object.entries(TABLES)) {
+                    const cur = {};
+                    appState[t].forEach(x => { cur[x.id] = JSON.stringify(m.toRow(x)); });
+                    const up = appState[t].filter(x => lastSnap[t][x.id] !== cur[x.id]);
+                    const del = Object.keys(lastSnap[t]).filter(id => !(id in cur));
+                    if (up.length) {
+                        const { error } = await sb.from(t).upsert(up.map(x => ({ ...m.toRow(x), user_id: cloudUser.id })), { onConflict: 'user_id,id' });
+                        if (error) throw error;
+                    }
+                    if (del.length) {
+                        const { error } = await sb.from(t).delete().in('id', del);
+                        if (error) throw error;
+                    }
+                    lastSnap[t] = cur;
+                }
+                const { error } = await sb.from('ajustes').upsert({ user_id: cloudUser.id, moneda: appState.currency }, { onConflict: 'user_id' });
+                if (error) throw error;
+                setSync('ok');
+            } catch (e) {
+                setSync('error');
+                showToast('No se pudo guardar en la nube. Revisa tu conexión.', 'error');
+            }
+            syncing = false;
+            if (syncAgain) { syncAgain = false; syncCloud(); }
+        }
+
+        async function loadCloud() {
+            const q = t => sb.from(t).select('*').order(TABLES[t].order, { ascending: false }).order('id', { ascending: false });
+            const [a, b, c, d] = await Promise.all([q('pedidos'), q('pagos'), q('inversiones'), sb.from('ajustes').select('moneda').maybeSingle()]);
+            const err = a.error || b.error || c.error || d.error;
+            if (err) throw err;
+            return {
+                currency: d.data ? d.data.moneda : null,
+                pedidos: a.data.map(TABLES.pedidos.fromRow),
+                pagos: b.data.map(TABLES.pagos.fromRow),
+                inversiones: c.data.map(TABLES.inversiones.fromRow)
+            };
+        }
+
+        function showLogin() {
+            const o = document.getElementById('login-overlay');
+            o.classList.remove('hidden'); o.classList.add('flex');
+            document.getElementById('btn-logout').classList.add('hidden');
+            document.getElementById('sync-status').classList.add('hidden');
+        }
+
+        async function enterCloud(user) {
+            cloudUser = user;
+            const o = document.getElementById('login-overlay');
+            o.classList.add('hidden'); o.classList.remove('flex');
+            document.getElementById('btn-logout').classList.remove('hidden');
+            document.getElementById('auth-pass').value = '';
+            try {
+                const cloud = await loadCloud();
+                const empty = !cloud.pedidos.length && !cloud.pagos.length && !cloud.inversiones.length && !cloud.currency;
+                appState = { currency: cloud.currency || 'RD$', pedidos: cloud.pedidos, pagos: cloud.pagos, inversiones: cloud.inversiones };
+                lastSnap = snapshotFrom(appState);
+                document.getElementById('currency-selector').value = appState.currency;
+                refreshAllViews();
+                calcularCotizacion();
+                setSync('ok');
+                if (empty) offerImport();
+            } catch (e) {
+                setSync('error');
+                showToast('No se pudieron cargar tus datos de la nube', 'error');
+            }
+        }
+
+        function offerImport() {
+            let local = null;
+            try { local = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch (e) {}
+            const count = local ? (local.pedidos || []).length + (local.pagos || []).length + (local.inversiones || []).length : 0;
+            if (!count) return;
+            const modal = document.getElementById('custom-modal');
+            document.getElementById('modal-title').textContent = 'Datos encontrados en este dispositivo';
+            document.getElementById('modal-body').innerHTML = `<p>Hay ${local.pedidos ? local.pedidos.length : 0} pedidos guardados en este dispositivo. ¿Quieres pasarlos a tu cuenta? Si son datos de ejemplo, elige “Empezar vacío”.</p>`;
+            document.getElementById('modal-actions').innerHTML = `
+                <button onclick="startEmpty()" class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-sm font-medium">Empezar vacío</button>
+                <button id="import-yes" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Importar</button>`;
+            document.getElementById('import-yes').onclick = () => {
+                appState = { currency: local.currency || 'RD$', pedidos: local.pedidos || [], pagos: local.pagos || [], inversiones: local.inversiones || [] };
+                document.getElementById('currency-selector').value = appState.currency;
+                closeModal(); saveData(); showToast('Datos importados a tu cuenta');
+            };
+            modal.classList.remove('hidden'); modal.classList.add('flex');
+        }
+        function startEmpty() { try { localStorage.removeItem(STORAGE_KEY); } catch (e) {} closeModal(); }
+
+        function authError(e) {
+            const m = String(e && e.message || '');
+            if (/invalid login/i.test(m)) return 'Correo o contraseña incorrectos.';
+            if (/already registered/i.test(m)) return 'Ese correo ya tiene cuenta. Toca “Entrar”.';
+            if (/email not confirmed/i.test(m)) return 'Confirma tu correo con el enlace que te enviamos y vuelve a entrar.';
+            if (/rate limit/i.test(m)) return 'Demasiados intentos. Espera unos minutos.';
+            if (/fetch|network/i.test(m)) return 'No hay conexión. Revisa tu internet e inténtalo de nuevo.';
+            return 'No se pudo completar. Inténtalo de nuevo.';
+        }
+
+        async function doAuth(mode) {
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-pass').value;
+            const msg = document.getElementById('auth-msg');
+            msg.className = 'text-sm text-rose-600 min-h-[1.25rem]';
+            msg.textContent = '';
+            if (!email || password.length < 6) { msg.textContent = 'Escribe tu correo y una contraseña de al menos 6 caracteres.'; return; }
+            try {
+                const { data, error } = mode === 'signup' ? await sb.auth.signUp({ email, password }) : await sb.auth.signInWithPassword({ email, password });
+                if (error) throw error;
+                if (!data.session) { msg.className = 'text-sm text-emerald-700 min-h-[1.25rem]'; msg.textContent = 'Cuenta creada. Revisa tu correo para confirmarla y luego entra.'; return; }
+                await enterCloud(data.session.user);
+            } catch (e) { msg.textContent = authError(e); }
+        }
+
+        async function resetPassword() {
+            const email = document.getElementById('auth-email').value.trim();
+            const msg = document.getElementById('auth-msg');
+            if (!email) { msg.className = 'text-sm text-rose-600 min-h-[1.25rem]'; msg.textContent = 'Escribe primero tu correo.'; return; }
+            const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+            msg.className = 'text-sm ' + (error ? 'text-rose-600' : 'text-emerald-700') + ' min-h-[1.25rem]';
+            msg.textContent = error ? authError(error) : 'Te enviamos un enlace para crear una contraseña nueva.';
+        }
+
+        function askNewPassword() {
+            const o = document.getElementById('login-overlay');
+            o.classList.add('hidden'); o.classList.remove('flex');
+            const modal = document.getElementById('custom-modal');
+            document.getElementById('modal-title').textContent = 'Nueva contraseña';
+            document.getElementById('modal-body').innerHTML = '<input type="password" id="new-pass" minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">';
+            document.getElementById('modal-actions').innerHTML = '<button id="new-pass-ok" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Guardar</button>';
+            document.getElementById('new-pass-ok').onclick = async () => {
+                const v = document.getElementById('new-pass').value;
+                if (v.length < 6) { showToast('Mínimo 6 caracteres', 'error'); return; }
+                const { error } = await sb.auth.updateUser({ password: v });
+                if (error) { showToast('No se pudo cambiar la contraseña', 'error'); return; }
+                closeModal(); showToast('Contraseña actualizada');
+                const { data } = await sb.auth.getSession();
+                if (data.session) enterCloud(data.session.user);
+            };
+            modal.classList.remove('hidden'); modal.classList.add('flex');
+        }
+
+        async function logout() {
+            try { await sb.auth.signOut(); } catch (e) {}
+            cloudUser = null;
+            appState = { currency: 'RD$', pedidos: [], pagos: [], inversiones: [] };
+            lastSnap = { pedidos: {}, pagos: {}, inversiones: {} };
+            refreshAllViews();
+            showLogin();
+        }
+
         // --- INICIALIZACIÓN ---
-        window.onload = function () {
-            loadData();
+        window.onload = async function () {
             document.getElementById('pedido-fecha').value = getTodayStr(3);
             document.getElementById('inv-fecha').value = getTodayStr();
-            refreshAllViews();
+            if (window.supabase) {
+                sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+                sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') askNewPassword(); });
+                refreshAllViews();
+                let session = null;
+                try { session = (await sb.auth.getSession()).data.session; } catch (e) {}
+                if (session) { await enterCloud(session.user); } else { showLogin(); }
+            } else {
+                loadData();   // sin conexión a la librería: modo local
+                refreshAllViews();
+            }
             calcularCotizacion();
         };
     </script>
