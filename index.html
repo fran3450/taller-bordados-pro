@@ -86,7 +86,101 @@
             .no-print { display: none !important; }
             body { background-color: white !important; }
             .print-full { width: 100% !important; margin: 0 !important; padding: 0 !important; }
-        }
+       /* Tabla base */
+.tabla-taller {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+/* Vista de tarjetas en pantallas menores a 768px */
+@media (max-width: 767px) {
+  .tabla-taller thead {
+    display: none;
+  }
+
+  .tabla-taller,
+  .tabla-taller tbody,
+  .tabla-taller tr,
+  .tabla-taller td {
+    display: block;
+    width: 100%;
+  }
+
+  .tabla-taller tr {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+
+  .tabla-taller td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 0;
+    border: none;
+    border-bottom: 1px solid #f1f5f9;
+    text-align: right;
+    font-size: 0.9rem;
+    color: #334155;
+  }
+
+  .tabla-taller td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: #64748b;
+    text-align: left;
+    flex-shrink: 0;
+  }
+
+  .tabla-taller td[data-label="Monto"],
+  .tabla-taller td.col-monto {
+    background: #f8fafc;
+    margin: 4px -6px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border-bottom: none;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  .tabla-taller td[data-label="Monto"]::before,
+  .tabla-taller td.col-monto::before {
+    color: #0f172a;
+    font-weight: 700;
+  }
+
+  .tabla-taller td:last-child,
+  .tabla-taller td.col-accion {
+    border-bottom: none;
+    border-top: 1px solid #e2e8f0;
+    margin-top: 6px;
+    padding-top: 12px;
+    justify-content: stretch;
+  }
+
+  .tabla-taller td:last-child::before,
+  .tabla-taller td.col-accion::before {
+    display: none;
+  }
+
+  .tabla-taller td:last-child button,
+  .tabla-taller td:last-child a,
+  .tabla-taller td.col-accion button,
+  .tabla-taller td.col-accion a {
+    flex: 1;
+    min-height: 44px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    text-align: center;
+  }
+ }
     </style>
 </head>
 <body class="antialiased min-h-screen flex flex-col md:flex-row">
@@ -1525,5 +1619,76 @@
             if (appState.pedidos.length && dias > 7) setTimeout(() => showToast('Recuerda descargar un respaldo desde el menú.'), 1500);
         };
     </script>
+function asignarDataLabels(selectorTabla = ".tabla-taller") {
+  const tablas = document.querySelectorAll(selectorTabla);
+
+  tablas.forEach((tabla) => {
+    const encabezados = Array.from(tabla.querySelectorAll("thead th")).map((th) =>
+      th.textContent.trim()
+    );
+
+    if (encabezados.length === 0) return;
+
+    tabla.querySelectorAll("tbody tr").forEach((fila) => {
+      const celdas = fila.querySelectorAll("td");
+      if (celdas.length === 1 && celdas[0].colSpan > 1) return;
+
+      celdas.forEach((celda, indice) => {
+        if (!celda.hasAttribute("data-label") && encabezados[indice]) {
+          celda.setAttribute("data-label", encabezados[indice]);
+        }
+      });
+    });
+  });
+}
+
+function calcularCotizacionBordado({
+  cantidad,
+  puntadas,
+  tarifaPorMil,
+  costoPrenda = 0,
+  insumosPorPieza = 0,
+  costoPonchado = 0,
+  margenDeseado = 0.4,
+  modoMargen = "sobrePrecio",
+}) {
+  const n = Math.max(1, Math.floor(Number(cantidad) || 0));
+  const p = Math.max(0, Number(puntadas) || 0);
+  const tMil = Math.max(0, Number(tarifaPorMil) || 0);
+  const cPrenda = Math.max(0, Number(costoPrenda) || 0);
+  const cInsumos = Math.max(0, Number(insumosPorPieza) || 0);
+  const cPonchado = Math.max(0, Number(costoPonchado) || 0);
+  const margen = Math.min(0.85, Math.max(0, Number(margenDeseado) || 0));
+
+  const costoBordadoUnitario = (p / 1000) * tMil;
+  const ponchadoPorPieza = cPonchado / n;
+
+  const costoProduccionUnidad = costoBordadoUnitario + cPrenda + cInsumos;
+  const costoTotalUnitario = costoProduccionUnidad + ponchadoPorPieza;
+
+  let precioSugeridoPorPieza;
+  if (modoMargen === "sobreCosto") {
+    precioSugeridoPorPieza = costoTotalUnitario * (1 + margen);
+  } else {
+    precioSugeridoPorPieza = costoTotalUnitario / (1 - margen);
+  }
+
+  const totalPedido = precioSugeridoPorPieza * n;
+  const costoTotalPedido = costoTotalUnitario * n;
+  const gananciaNetaEstimada = totalPedido - costoTotalPedido;
+
+  return {
+    cantidad: n,
+    costoProduccionUnidad,
+    ponchadoPorPieza,
+    precioSugeridoPorPieza,
+    totalPedido,
+    gananciaNetaEstimada,
+  };
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  asignarDataLabels();
+});
 </body>
 </html>
