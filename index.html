@@ -1618,8 +1618,7 @@
             const dias = last ? (Date.now() - new Date(last + 'T00:00:00').getTime()) / 86400000 : Infinity;
             if (appState.pedidos.length && dias > 7) setTimeout(() => showToast('Recuerda descargar un respaldo desde el menú.'), 1500);
         };
-    </script>
-function asignarDataLabels(selectorTabla = ".tabla-taller") {
+        function asignarDataLabels(selectorTabla = ".tabla-taller") {
   const tablas = document.querySelectorAll(selectorTabla);
 
   tablas.forEach((tabla) => {
@@ -1690,5 +1689,6 @@ function calcularCotizacionBordado({
 document.addEventListener("DOMContentLoaded", () => {
   asignarDataLabels();
 });
+    </script>
 </body>
 </html>
