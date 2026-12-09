@@ -6,9 +6,9 @@
     <meta name="theme-color" content="#1e1b4b">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="Taller Bordados">
-    <title>Taller de Bordados Pro - Gestión Integral</title>
-    <meta name="claude:search" content="Aplicación de gestión para un taller de bordados: registra pedidos y fechas de entrega, abonos y cobros, compras de insumos, ganancia neta y un cotizador por puntadas. Panel con gráfico financiero, WhatsApp al cliente y exportación a CSV. Similar a un sistema de punto de venta o control de taller.">
+    <meta name="apple-mobile-web-app-title" content="Bordados Tavarez">
+    <title>Bordados Tavarez - Gestión Integral</title>
+    <meta name="claude:search" content="Bordados Tavarez: aplicación de gestión para un taller de bordados: registra pedidos y fechas de entrega, abonos y cobros, compras de insumos, ganancia neta y un cotizador por puntadas. Panel con gráfico financiero, WhatsApp al cliente y exportación a CSV. Similar a un sistema de punto de venta o control de taller.">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com/3.4.17"></script>
     <!-- Chart.js para gráficos financieros -->
@@ -212,7 +212,7 @@
                         <i class="ph-fill ph-needle text-2xl text-white"></i>
                     </div>
                     <div>
-                        <h1 class="font-display font-bold text-lg tracking-tight leading-tight">Bordados Pro</h1>
+                        <h1 class="font-display font-bold text-lg tracking-tight leading-tight">Bordados Tavarez</h1>
                         <p class="text-xs text-indigo-300">Gestión de Taller</p>
                     </div>
                 </div>
@@ -1334,7 +1334,7 @@
                 const pctPagado = p.total > 0 ? Math.min(100, Math.round((p.pagado / p.total) * 100)) : 100;
                 let cleanPhone = String(p.telefono || '').replace(/\D/g, '');
                 if (cleanPhone.length === 10) cleanPhone = '1' + cleanPhone; // código de país RD/EE.UU.
-                const waMsg = encodeURIComponent(`Hola ${p.cliente}, te saludamos de Taller de Bordados Pro respecto a tu pedido: ${p.descripcion} (Entrega: ${p.fechaEntrega}).`);
+                const waMsg = encodeURIComponent(`Hola ${p.cliente}, te saludamos de Bordados Tavarez respecto a tu pedido: ${p.descripcion} (Entrega: ${p.fechaEntrega}).`);
 
                 return `
                     <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
@@ -1509,7 +1509,7 @@
             let csv = '\uFEFFTIPO,FECHA,DESCRIPCION_O_CLIENTE,DETALLE_O_METODO,MONTO\n';
             appState.pagos.forEach(p => { csv += `INGRESO,${p.fecha},${q(p.concepto)},${q(p.metodo)},${p.monto}\n`; });
             appState.inversiones.forEach(i => { csv += `INVERSION,${i.fecha},${q(i.descripcion)},${q(i.categoria)},-${i.monto}\n`; });
-            if (await saveFile(`Reporte_Taller_Bordados_${getTodayStr()}.csv`, csv, 'text/csv;charset=utf-8')) showToast('Reporte CSV listo');
+            if (await saveFile(`Reporte_Bordados_Tavarez_${getTodayStr()}.csv`, csv, 'text/csv;charset=utf-8')) showToast('Reporte CSV listo');
         }
 
         // --- DESCARGAS Y RESPALDO ---
@@ -1538,7 +1538,7 @@
         }
         async function descargarRespaldo() {
             const data = { app: 'taller-bordados-pro', version: 1, fecha: new Date().toISOString(), currency: appState.currency, pedidos: appState.pedidos, pagos: appState.pagos, inversiones: appState.inversiones };
-            if (await saveFile(`Respaldo_Taller_Bordados_${getTodayStr()}.json`, JSON.stringify(data, null, 2), 'application/json')) {
+            if (await saveFile(`Respaldo_Bordados_Tavarez_${getTodayStr()}.json`, JSON.stringify(data, null, 2), 'application/json')) {
                 try { localStorage.setItem(BACKUP_KEY, getTodayStr()); } catch (e) {}
                 updateBackupInfo();
                 showToast('Respaldo descargado. Guárdalo en un lugar seguro.');
